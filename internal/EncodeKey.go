@@ -1,0 +1,47 @@
+// Copyright (c) 2025 18lii. All rights reserved. Use of this
+// source code is governed by Apache-style license that can
+// be found in the LICENSE file.
+
+package internal
+
+import "github.com/go-netcore/core"
+
+type EncodeKey struct {
+	_k		string
+	_b		[]byte
+	_h		int
+}
+
+func (t *EncodeKey) Ctor(key string) {
+	t._k = key
+	t._b = []byte(key)
+}
+
+func (t *EncodeKey) Ctor_(arr []byte) {
+	t._k = string(arr)
+	t._b = arr
+}
+
+func (t *EncodeKey) KeyString() string {
+	return t._k
+}
+func (t *EncodeKey) KeyBytes() []byte {
+	return t._b
+}
+
+
+func (t *EncodeKey) Equals(target *EncodeKey) bool {
+	return t._k == target.KeyString()
+}
+func (t *EncodeKey) CompareTo(target *EncodeKey) int {
+	if t._k == target.KeyString() {
+		return 0
+	}
+	return -1
+}
+func (t *EncodeKey) GetHashCode() uint32 {
+	return core.GetHashCode(t)
+}
+func (t *EncodeKey) ToString() string {
+	return t._k
+}
