@@ -55,7 +55,7 @@ func waitTask(t *testing.T, task threading.Task) {
 }
 
 func TestNewSessionCanSetAndReload(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	created := newTestSession(cache, key, time.Minute, time.Second, true)
 	created.SetString("name", "value")
@@ -75,7 +75,7 @@ func TestNewSessionCanSetAndReload(t *testing.T) {
 }
 
 func TestSynchronousAndAsynchronousLoadAreConsistent(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	created := newTestSession(cache, key, time.Minute, time.Second, true)
 	created.SetString("a", "alpha")
@@ -98,7 +98,7 @@ func TestSynchronousAndAsynchronousLoadAreConsistent(t *testing.T) {
 }
 
 func TestSessionClearRemoveAndKeys(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	created := newTestSession(cache, key, time.Minute, time.Second, true)
 	created.SetString("b", "2")
@@ -128,7 +128,7 @@ func TestSessionClearRemoveAndKeys(t *testing.T) {
 }
 
 func TestSessionValueSnapshotIsIsolated(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	created := newTestSession(cache, key, time.Minute, time.Second, true)
 	value := []byte("value")
@@ -143,7 +143,7 @@ func TestSessionValueSnapshotIsIsolated(t *testing.T) {
 }
 
 func TestSessionValidation(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	sessionValue := newTestSession(cache, guid.NewGuid().ToMicrosoftString(), time.Minute, time.Second, true)
 	assertPanics(t, func() { sessionValue.Set("key", nil) })
 	assertPanics(t, func() { sessionValue.Set("", []byte("value")) })
@@ -152,7 +152,7 @@ func TestSessionValidation(t *testing.T) {
 }
 
 func TestIdleTimeoutExpiresSession(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	sessionValue := newTestSession(cache, key, 50*time.Millisecond, time.Second, true)
 	sessionValue.SetString("name", "value")
@@ -164,7 +164,7 @@ func TestIdleTimeoutExpiresSession(t *testing.T) {
 }
 
 func TestCommitRefreshesIdleTimeout(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	created := newTestSession(cache, key, 300*time.Millisecond, time.Second, true)
 	created.SetString("name", "value")
@@ -180,7 +180,7 @@ func TestCommitRefreshesIdleTimeout(t *testing.T) {
 }
 
 func TestAbsoluteTimeoutExpiresLoadedSession(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	t0 := time.UnixMilli(1_700_000_000_000).UTC()
 	created := newTestSessionWithAbsoluteAt(cache, key, time.Minute, time.Second, time.Hour, true, t0)
@@ -218,7 +218,7 @@ func TestAbsoluteTimeoutExpiresLoadedSession(t *testing.T) {
 }
 
 func TestAbsoluteTimeoutCannotBeRenewedByActivity(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	t0 := time.UnixMilli(1_700_000_000_000).UTC()
 	created := newTestSessionWithAbsoluteAt(cache, key, time.Minute, time.Second, time.Hour, true, t0)
@@ -250,7 +250,7 @@ func TestAbsoluteTimeoutCannotBeRenewedByActivity(t *testing.T) {
 }
 
 func TestCommitStopsSessionThatExpiresDuringRequest(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	t0 := time.UnixMilli(1_700_000_000_000).UTC()
 	created := newTestSessionWithAbsoluteAt(cache, key, time.Minute, time.Second, time.Hour, true, t0)
@@ -276,7 +276,7 @@ func TestCommitStopsSessionThatExpiresDuringRequest(t *testing.T) {
 }
 
 func TestZeroAbsoluteTimeoutDisablesExpiration(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	t0 := time.UnixMilli(1_700_000_000_000).UTC()
 	created := newTestSessionWithAbsoluteAt(cache, key, time.Minute, time.Second, time.Hour, true, t0)
@@ -293,7 +293,7 @@ func TestZeroAbsoluteTimeoutDisablesExpiration(t *testing.T) {
 }
 
 func TestMissingExistingSessionDoesNotResurrectTheKey(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	existing := newTestSession(cache, key, time.Minute, time.Second, false)
 	if existing.IsAvailable() {
@@ -336,7 +336,7 @@ func TestCorruptSessionPayloadFailsClosed(t *testing.T) {
 
 	for name, payload := range tests {
 		t.Run(name, func(t *testing.T) {
-			cache := caching.NewMemoryCache(16)
+			cache := core.New[*caching.MemoryCache](16)
 			key := guid.NewGuid().ToMicrosoftString()
 			cache.Set(key, payload, caching.Options{})
 			sessionValue := newTestSession(cache, key, time.Minute, time.Second, false)
@@ -353,7 +353,7 @@ func TestCorruptSessionPayloadFailsClosed(t *testing.T) {
 }
 
 func TestConcurrentSessionAccess(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	sessionValue := newTestSession(cache, key, time.Minute, time.Second, true)
 	sessionValue.SetString("initial", "value")
@@ -375,7 +375,7 @@ func TestConcurrentSessionAccess(t *testing.T) {
 }
 
 func TestSessionIdAndShortInteger(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	sessionValue := newTestSession(cache, guid.NewGuid().ToMicrosoftString(), time.Minute, time.Second, true)
 	first := sessionValue.Id()
 	second := sessionValue.Id()
@@ -441,7 +441,7 @@ func TestSessionKeysAreCryptographicallyRandom(t *testing.T) {
 }
 
 func TestSessionIdentifiersAreCryptographicallyRandom(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	first := newTestSession(cache, testSessionKey(t), time.Minute, time.Second, true).Id()
 	second := newTestSession(cache, testSessionKey(t), time.Minute, time.Second, true).Id()
 	if len(first) != 32 || len(second) != 32 {
@@ -508,6 +508,18 @@ func TestOptionsDefaultsAndValidation(t *testing.T) {
 	if !options.Cookies().Get().Secure().Get() {
 		t.Fatal("default session cookie is not Secure")
 	}
+	cookieOptions := options.Cookies().Get().Build()
+	if cookieOptions.MaxAge().Get() != 0 {
+		t.Fatalf("default session cookie MaxAge = %d, want 0", cookieOptions.MaxAge().Get())
+	}
+	if !cookieOptions.Expiration().Get().IsZero() {
+		t.Fatalf("default session cookie Expiration = %v, want zero", cookieOptions.Expiration().Get())
+	}
+	options.IOTimeout().Set(2 * time.Second)
+	if options.IOTimeout().Get() != 2*time.Second {
+		t.Fatalf("I/O timeout = %v, want 2s", options.IOTimeout().Get())
+	}
+	assertPanics(t, func() { options.IOTimeout().Set(2*time.Second + time.Nanosecond) })
 	assertPanics(t, func() { options.IdleTimeout().Set(0) })
 	assertPanics(t, func() { options.IOTimeout().Set(-time.Second) })
 	assertPanics(t, func() { options.AbsoluteTimeout().Set(0) })
@@ -523,7 +535,7 @@ func TestSessionFactoryValidation(t *testing.T) {
 		factory.Create(guid.NewGuid().ToMicrosoftString(), time.Minute, time.Second, func() bool { return true }, true)
 	})
 
-	factory.Ctor_(caching.NewMemoryCache(1))
+	factory.Ctor_(core.New[*caching.MemoryCache](1))
 	assertPanics(t, func() { factory.Create("", time.Minute, time.Second, func() bool { return true }, true) })
 	assertPanics(t, func() { factory.Create(guid.NewGuid().ToMicrosoftString(), time.Minute, time.Second, nil, true) })
 	assertPanics(t, func() {
@@ -576,7 +588,7 @@ func TestEncodeDecodeRoundTripAndDeterminism(t *testing.T) {
 }
 
 func TestNewSessionPersistsVersion3CreationTime(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := guid.NewGuid().ToMicrosoftString()
 	createdAt := time.UnixMilli(1_700_000_000_456).UTC()
 	created := newTestSessionAt(cache, key, time.Minute, time.Second, true, createdAt)

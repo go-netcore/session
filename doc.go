@@ -14,7 +14,7 @@
 // an HTTP pipeline:
 //
 //	ginject.AddSingletonByFactory[caching.ICache](func(core.IServiceProvider) caching.ICache {
-//		return caching.NewMemoryCache(10_000)
+//		return core.New[*caching.MemoryCache](10_000)
 //	}, services)
 //
 //	session.AddSession(func(options *session.Options) {
@@ -27,15 +27,17 @@
 // # Session model
 //
 // A new session is persisted from middleware state, not during the first read.
-// Existing sessions are loaded with a bounded I/O wait, refreshed on access and
-// committed after the request handler completes. The serialized server payload
+// A new-session payload is committed before its cookie is written; existing
+// sessions are loaded with a bounded I/O wait, refreshed on access and committed
+// after the request handler completes. The serialized server payload
 // uses format version 3 and includes a server-generated identifier and creation
 // time. Malformed or unknown formats are rejected safely.
 //
 // The default cookie is named .GoNetCore.Session, uses Path=/, HttpOnly,
 // SameSite=Lax and Secure=true. The cookie has no MaxAge or Expires attribute;
 // IdleTimeout and AbsoluteTimeout control server-side validity rather than
-// browser cookie retention.
+// browser cookie retention. MaxAge only changes how long a browser retains the
+// cookie and must not be used as a substitute for either server-side timeout.
 //
 // # Lifecycle and expiry
 //
@@ -44,7 +46,9 @@
 // not reusable, and middleware rotates the key when it is safe to do so.
 // Rotate should be called after successful authentication or a privilege change.
 // Changes made after the response has started cannot establish a new session or
-// rotate its key.
+// rotate its key. An existing session may still be modified after the response
+// starts; those changes are committed when the request finishes, so streaming
+// handlers must not rely on persistence timing in the middle of a response.
 //
 // IOTimeout bounds how long a request worker waits for one cache load or commit;
 // it must be positive and no greater than two seconds. The default is one

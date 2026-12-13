@@ -18,11 +18,11 @@ This module handles session loading, establishment, commit, cookie issuance and 
 ## Requirements
 
 - Go 1.21 or later.
-- `github.com/go-netcore/abs v1.0.2` or a compatible version.
-- `github.com/go-netcore/core v1.0.2` or a compatible version.
-- `github.com/go-netcore/ginject v1.0.1` or a compatible version.
-- `github.com/go-netcore/http v1.0.1` or a compatible version.
-- `github.com/go-netcore/options v1.0.1` or a compatible version.
+- `github.com/go-netcore/abs v1.0.4` or a compatible version.
+- `github.com/go-netcore/core v1.0.4` or a compatible version.
+- `github.com/go-netcore/ginject v1.0.3` or a compatible version.
+- `github.com/go-netcore/http v1.0.2` or a compatible version.
+- `github.com/go-netcore/options v1.0.4` or a compatible version.
 - The dependency injection container must provide `caching.ICache` and `logging.ILogger` implementations.
 
 ## Installation
@@ -56,7 +56,7 @@ func main() {
 	ginject.AddSingleton[abshttp.IMiddlewareFactory, *abshttp.MiddlewareFactory](services)
 	ginject.AddSingleton[logging.ILogger, *logging.Logger](services)
 	ginject.AddSingletonByFactory[caching.ICache](func(core.IServiceProvider) caching.ICache {
-		return caching.NewMemoryCache(10_000)
+		return core.New[*caching.MemoryCache](10_000)
 	}, services)
 
 	session.AddSession(func(options *session.Options) {
@@ -90,12 +90,13 @@ This example uses the in-memory cache to demonstrate service registration. A mul
 - `IdleTimeout` is mapped to cache sliding expiration and is refreshed by valid loads and commits.
 - `AbsoluteTimeout` is checked against the server-side creation time and cannot be extended by later requests.
 - A new session issues its cookie only after it has been established or modified successfully; responses for existing sessions disable caching.
+- An existing session may still be modified after the response starts; those changes are committed when the request finishes and do not reissue the cookie.
 - Malformed cookies safely establish a new session; duplicate cookies with the same name are rejected.
 - A cache load failure preserves the existing browser cookie instead of treating a temporary backend failure as logout.
 
 ## Configuration
 
-The default cookie is named `.GoNetCore.Session` and uses `Path=/`, `HttpOnly=true`, `SameSite=Lax` and `Secure=true`. It has no `MaxAge` or `Expires` attribute; browser cookie retention is independent of server-side idle and absolute expiry.
+The default cookie is named `.GoNetCore.Session` and uses `Path=/`, `HttpOnly=true`, `SameSite=Lax` and `Secure=true`. It has no `MaxAge` or `Expires` attribute; browser cookie retention is independent of server-side idle and absolute expiry. `MaxAge` only changes how long a browser retains the cookie and must not be used as a substitute for `IdleTimeout` or `AbsoluteTimeout`.
 
 - `Cookies()` controls the cookie name, path, domain, Secure, SameSite and HttpOnly attributes.
 - `IdleTimeout()` defaults to 20 minutes and controls server-side sliding idle expiry.
@@ -110,8 +111,8 @@ The default cookie is named `.GoNetCore.Session` and uses `Path=/`, `HttpOnly=tr
 1. Register `caching.ICache`, `logging.ILogger` and other dependencies, then call `AddSession`.
 2. Call `UseSession` before building the pipeline; the middleware installs `ISessionFeature` for each request.
 3. An existing session is loaded on first access, with its wait bounded by `IOTimeout`.
-4. After the request handler completes, the middleware commits changes, refreshes idle expiry and issues a cookie when required.
-5. A new session or key rotation cannot be established after the response has started.
+4. A new session commits its payload before the response starts and issues its cookie only after that commit succeeds; an existing session commits changes after the handler completes.
+5. A new session or key rotation cannot be established after the response has started. An existing session may still be modified after the response starts; those changes are committed when the request finishes. Streaming handlers must not rely on persistence timing in the middle of a response.
 
 Call `Rotate` after successful authentication, a privilege change or before a sensitive operation:
 

@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
-
+)
+import (
 	"github.com/go-netcore/abs/http"
 	"github.com/go-netcore/abs/http/cookie"
 	"github.com/go-netcore/abs/http/header"
@@ -17,8 +18,7 @@ import (
 	"github.com/go-netcore/core"
 	"github.com/go-netcore/core/logging"
 	"github.com/go-netcore/core/threading"
-
-	optionspkg "github.com/go-netcore/options"
+	"github.com/go-netcore/options"
 	"github.com/go-netcore/session/internal"
 )
 
@@ -62,7 +62,7 @@ func (t *middleware) Ctor_(logger logging.ILogger, factory ISessionFactory) {
 	t._factory = factory
 }
 
-func (t *middleware) Ctor__(logger logging.ILogger, factory ISessionFactory, configured optionspkg.IOptions[*Options]) {
+func (t *middleware) Ctor__(logger logging.ILogger, factory ISessionFactory, configured options.IOptions[*Options]) {
 	t.Ctor_(logger, factory)
 	var resolved *Options
 	if configured != nil {
@@ -149,6 +149,7 @@ func (t *middleware) InvokeAsync(context http.IHttpContext, next http.RequestHan
 		configurer.SetRotationHandler(establish.TakeRotation, establish.Revoke)
 	}
 	feature := internal.NewSessionFeature(created)
+	establish.setCommit(func() error { return t.commitSession(created) }, isNew)
 	featureType := core.TypeOf[session.ISessionFeature]()
 	previous := context.Features().Get(featureType)
 	context.Features().Set(featureType, feature)
@@ -162,8 +163,10 @@ func (t *middleware) InvokeAsync(context http.IHttpContext, next http.RequestHan
 		started = true
 		if requestTask := next(context); requestTask != nil {
 			requestTask.Wait()
-			if requestTask.IsCanceled() {
-				t.log(logging.WARNING, "request pipeline task was canceled or failed before session commit")
+			if err := threading.TaskErrorOf(requestTask); err != nil {
+				t.log(logging.ERROR, "request pipeline failed before session commit: %s", err.Error())
+			} else if requestTask.IsCanceled() {
+				t.log(logging.WARNING, "request pipeline task was canceled before session commit")
 			}
 		}
 	}, cancellationToken)
@@ -212,6 +215,14 @@ func (t *middleware) finish(context http.IHttpContext, feature *internal.Session
 			establish.Revoke()
 		}
 		return
+	}
+	if establish != nil {
+		if attempted, err := establish.startCommitResult(); attempted {
+			if err != nil {
+				t.log(logging.ERROR, "committing the session before the response started failed: %s", err.Error())
+			}
+			return
+		}
 	}
 	sessionValue := feature.Session().Get()
 	if sessionValue == nil {
@@ -263,12 +274,16 @@ func setNoStoreHeaders(response http.IHttpResponse) {
 }
 
 type establisher struct {
-	_mu      sync.Mutex
-	_context http.IHttpContext
-	_cookie  string
-	_options Options
-	_ses     bool
-	_sealed  bool
+	_mu                   sync.Mutex
+	_context              http.IHttpContext
+	_cookie               string
+	_options              Options
+	_commit               func() error
+	_isNew                bool
+	_ses                  bool
+	_sealed               bool
+	_startCommitAttempted bool
+	_startCommitErr       error
 }
 
 func (t *establisher) Ctor() {}
@@ -283,19 +298,57 @@ func (t *establisher) Ctor_(context http.IHttpContext, cookie string, options Op
 	context.Response().OnStarting(t.callback, t)
 }
 
+func (t *establisher) setCommit(commit func() error, isNew bool) {
+	t._mu.Lock()
+	defer t._mu.Unlock()
+	t._commit = commit
+	t._isNew = isNew
+}
+
+func (t *establisher) startCommitResult() (bool, error) {
+	t._mu.Lock()
+	defer t._mu.Unlock()
+	return t._startCommitAttempted, t._startCommitErr
+}
+
 func (t *establisher) callback(state any) threading.Task {
 	establish, ok := state.(*establisher)
 	if !ok || establish == nil {
 		panic("invalid session establishment callback state")
 	}
 	establish._mu.Lock()
-	defer establish._mu.Unlock()
 	shouldSet := establish._ses
+	commit := establish._commit
+	isNew := establish._isNew
+	establish._sealed = true
+	if shouldSet && establish._isNew && establish._commit != nil {
+		establish._startCommitAttempted = true
+	}
+	establish._mu.Unlock()
+
+	if shouldSet && isNew && commit != nil {
+		err := runCommit(commit)
+		establish._mu.Lock()
+		if err != nil {
+			establish._startCommitErr = err
+			establish._ses = false
+		}
+		shouldSet = establish._ses
+		establish._mu.Unlock()
+	}
 	if shouldSet {
 		t.set()
 	}
-	establish._sealed = true
 	return threading.CompletedTask()
+}
+
+func runCommit(commit func() error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("session commit panicked: %v", recovered)
+		}
+	}()
+	return commit()
 }
 
 func (t *establisher) set() {

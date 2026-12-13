@@ -29,8 +29,6 @@ func (t *Options) Ctor() {
 	t._b = &builder{}
 	t._b.Name().Set(session.CookieName)
 	t._b.Path().Set(session.CookiePath)
-	// 生产默认必须通过 HTTPS 发送会话 Cookie。纯 HTTP 的本地示例应在
-	// 配置中显式关闭 Secure，生产环境不得关闭。
 	t._b.Secure().Set(true)
 	t._b.SameSiteMode().Set(defaultCookieSameSite)
 	t._b.HttpOnly().Set(true)
@@ -64,7 +62,7 @@ func (t *Options) IOTimeout() core.Property[time.Duration] {
 			panic("session I/O timeout must be greater than zero")
 		}
 		if d > 2*time.Second {
-			panic("session I/O timeout must be less than 2 seconds")
+			panic("session I/O timeout must be less than or equal to 2 seconds")
 		}
 		t._io = d
 	})

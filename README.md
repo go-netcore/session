@@ -18,11 +18,11 @@
 ## 使用要求
 
 - Go 1.21 或更高版本。
-- `github.com/go-netcore/abs v1.0.2` 或兼容版本。
-- `github.com/go-netcore/core v1.0.2` 或兼容版本。
-- `github.com/go-netcore/ginject v1.0.1` 或兼容版本。
-- `github.com/go-netcore/http v1.0.1` 或兼容版本。
-- `github.com/go-netcore/options v1.0.1` 或兼容版本。
+- `github.com/go-netcore/abs v1.0.4` 或兼容版本。
+- `github.com/go-netcore/core v1.0.4` 或兼容版本。
+- `github.com/go-netcore/ginject v1.0.3` 或兼容版本。
+- `github.com/go-netcore/http v1.0.2` 或兼容版本。
+- `github.com/go-netcore/options v1.0.4` 或兼容版本。
 - 依赖注入容器中必须存在 `caching.ICache` 和 `logging.ILogger` 实现。
 
 ## 安装
@@ -56,7 +56,7 @@ func main() {
 	ginject.AddSingleton[abshttp.IMiddlewareFactory, *abshttp.MiddlewareFactory](services)
 	ginject.AddSingleton[logging.ILogger, *logging.Logger](services)
 	ginject.AddSingletonByFactory[caching.ICache](func(core.IServiceProvider) caching.ICache {
-		return caching.NewMemoryCache(10_000)
+		return core.New[*caching.MemoryCache](10_000)
 	}, services)
 
 	session.AddSession(func(options *session.Options) {
@@ -90,12 +90,13 @@ session pipeline ready: true
 - `IdleTimeout` 映射为缓存滑动过期；每次有效加载或提交会刷新空闲期限。
 - `AbsoluteTimeout` 依据服务端保存的创建时间判定，后续请求不能延长绝对期限。
 - 新会话只有在建立或修改成功后才发送 Cookie；已有会话的响应写入禁止缓存头。
+- 已有会话在响应开始后仍可修改，修改会在请求完成时统一提交，不会重新发送 Cookie。
 - 畸形 Cookie 会安全地建立新会话；同名重复 Cookie 不会被接受。
 - 缓存加载失败时保留浏览器现有 Cookie，避免把临时故障误判为用户退出登录。
 
 ## 配置
 
-默认 Cookie 名称为 `.GoNetCore.Session`，`Path=/`、`HttpOnly=true`、`SameSite=Lax`、`Secure=true`。会话 Cookie 不设置 `MaxAge` 或 `Expires`，浏览器保留期限与服务端空闲/绝对期限相互独立。
+默认 Cookie 名称为 `.GoNetCore.Session`，`Path=/`、`HttpOnly=true`、`SameSite=Lax`、`Secure=true`。会话 Cookie 不设置 `MaxAge` 或 `Expires`，浏览器保留期限与服务端空闲/绝对期限相互独立。`MaxAge` 只影响浏览器保留 Cookie 的时间，不能替代服务端 `IdleTimeout` 或 `AbsoluteTimeout`，也不应被设置为其中任意一个超时值。
 
 - `Cookies()` 控制 Cookie 名称、路径、域、Secure、SameSite 和 HttpOnly 等属性。
 - `IdleTimeout()` 默认 20 分钟，用于服务端滑动空闲过期。
@@ -110,8 +111,8 @@ session pipeline ready: true
 1. 先注册 `caching.ICache`、`logging.ILogger` 等依赖，再调用 `AddSession`。
 2. 在构建管线前调用 `UseSession`，中间件会为每个请求安装 `ISessionFeature`。
 3. 既有会话在首次访问时加载；加载等待受 `IOTimeout` 限制。
-4. 请求处理器完成后，中间件提交修改、刷新空闲期限，并在需要时写入 Cookie。
-5. 响应已经开始后不能建立新会话或轮换 key。
+4. 新会话在响应开始前提交载荷，提交成功后才写入 Cookie；已有会话在处理器完成后提交修改并刷新空闲期限。
+5. 响应已经开始后不能建立新会话或轮换 key。既有会话仍可在响应开始后修改，修改会在请求完成时提交；流式响应不应依赖响应中途的持久化时序。
 
 登录成功、权限提升或敏感操作前应调用 `Rotate`：
 

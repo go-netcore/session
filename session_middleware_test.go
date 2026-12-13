@@ -23,7 +23,7 @@ import (
 )
 
 func TestMiddlewareCommitsOnlyAfterAsyncHandlerCompletes(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, "")
 	started := make(chan struct{})
@@ -59,8 +59,64 @@ func TestMiddlewareCommitsOnlyAfterAsyncHandlerCompletes(t *testing.T) {
 	}
 }
 
+func TestMiddlewareDefersNewSessionCookieUntilStartCommitSucceeds(t *testing.T) {
+	cache := core.New[*caching.MemoryCache](16)
+	middleware := newMiddlewareForTest(t, cache)
+	context, _ := newSessionTestContext(t, "")
+
+	waitTask(t, middleware.InvokeAsync(context, func(ctx abshttp.IHttpContext) threading.Task {
+		ctx.Session().Get().SetString("name", "value")
+		return threading.CompletedTask()
+	}))
+	if values := context.Response().Headers().Values(header.SetCookie); len(values) != 0 {
+		t.Fatalf("new session cookie was issued before the response started: %v", values)
+	}
+
+	waitTask(t, context.Response().StartAsync(nil))
+	cookieHeader := responseCookieHeader(t, context, absession.CookieName)
+	if strings.Contains(cookieHeader, "Max-Age=") || strings.Contains(cookieHeader, "Expires=") {
+		t.Fatalf("default session cookie carries browser expiry: %q", cookieHeader)
+	}
+	key := sessionKeyFromResponse(t, context)
+	if cache.Get(key) == nil {
+		t.Fatal("session cookie was issued without a committed payload")
+	}
+}
+
+func TestMiddlewareCommitsExistingSessionChangesAfterResponseStarted(t *testing.T) {
+	cache := core.New[*caching.MemoryCache](16)
+	key := testSessionKey(t)
+	seeded := newTestSession(cache, key, time.Minute, time.Second, true)
+	seeded.SetString("name", "existing")
+	waitTask(t, seeded.CommitAsync(nil))
+
+	middleware := newMiddlewareForTest(t, cache)
+	context, _ := newSessionTestContext(t, key)
+	waitTask(t, middleware.InvokeAsync(context, func(ctx abshttp.IHttpContext) threading.Task {
+		waitTask(t, ctx.Response().StartAsync(nil))
+		ctx.Session().Get().SetString("late", "value")
+		return threading.CompletedTask()
+	}))
+	if values := context.Response().Headers().Values(header.SetCookie); len(values) != 0 {
+		t.Fatalf("existing session changes reissued the cookie: %v", values)
+	}
+
+	decoded, err := decodeSession(cache.Get(key))
+	if err != nil {
+		t.Fatalf("persisted session payload is invalid: %v", err)
+	}
+	nameKey := core.New[*internal.EncodeKey]("name")
+	if value, ok := decoded.Store.TryGetValue(nameKey); !ok || string(value) != "existing" {
+		t.Fatalf("existing value = %q, %v", value, ok)
+	}
+	lateKey := core.New[*internal.EncodeKey]("late")
+	if value, ok := decoded.Store.TryGetValue(lateKey); !ok || string(value) != "value" {
+		t.Fatalf("late value = %q, %v", value, ok)
+	}
+}
+
 func TestMiddlewareRestoresPreviousFeature(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, "")
 	previous := internal.NewSessionFeature(nil)
@@ -89,7 +145,7 @@ func TestMiddlewareCommitCompletesWhileWorkerBusy(t *testing.T) {
 		occupied.Wait()
 	}()
 
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, "")
 	task := middleware.InvokeAsync(context, func(ctx abshttp.IHttpContext) threading.Task {
@@ -106,7 +162,7 @@ func TestMiddlewareCommitCompletesWhileWorkerBusy(t *testing.T) {
 }
 
 func TestMiddlewareRejectsDuplicateSessionCookies(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	first := testSessionKey(t)
 	second := testSessionKey(t)
@@ -130,7 +186,7 @@ func TestMiddlewareRejectsDuplicateSessionCookies(t *testing.T) {
 }
 
 func TestMiddlewareRejectsMalformedCookieAndCreatesNewSession(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, "not-base64")
 	task := middleware.InvokeAsync(context, func(ctx abshttp.IHttpContext) threading.Task {
@@ -155,7 +211,7 @@ func TestMiddlewareRejectsMalformedCookieAndCreatesNewSession(t *testing.T) {
 }
 
 func TestMiddlewareLoadsExistingSessionAndDisablesCaching(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := testSessionKey(t)
 	seeded := newTestSession(cache, key, time.Minute, time.Second, true)
 	seeded.SetString("name", "existing")
@@ -183,7 +239,7 @@ func TestMiddlewareLoadsExistingSessionAndDisablesCaching(t *testing.T) {
 }
 
 func TestMiddlewareKeepsValidSessionWithoutRotatingCookie(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := testSessionKey(t)
 	seeded := newTestSession(cache, key, time.Minute, time.Second, true)
 	seeded.SetString("name", "existing")
@@ -209,7 +265,7 @@ func TestMiddlewareKeepsValidSessionWithoutRotatingCookie(t *testing.T) {
 }
 
 func TestMiddlewareRotatesAbsoluteExpiredSession(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	oldKey := testSessionKey(t)
 	store := internal.NewDefaultSessionStore()
 	secret := core.New[*internal.EncodeKey]("secret")
@@ -258,7 +314,7 @@ func TestMiddlewareRotatesAbsoluteExpiredSession(t *testing.T) {
 }
 
 func TestMiddlewareRotatesMissingCachedSession(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	oldKey := testSessionKey(t)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, oldKey)
@@ -275,7 +331,7 @@ func TestMiddlewareRotatesMissingCachedSession(t *testing.T) {
 }
 
 func TestSessionRotateChangesKeyAndPreservesValues(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	oldKey := testSessionKey(t)
 	seeded := newTestSession(cache, oldKey, time.Minute, time.Second, true)
 	seeded.SetString("user", "alice")
@@ -317,7 +373,7 @@ func TestSessionRotateChangesKeyAndPreservesValues(t *testing.T) {
 }
 
 func TestSessionRotateRejectsStartedResponse(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	key := testSessionKey(t)
 	seeded := newTestSession(cache, key, time.Minute, time.Second, true)
 	seeded.SetString("user", "alice")
@@ -413,8 +469,25 @@ func TestMiddlewareCommitFailureRestoresFeatureAndLogs(t *testing.T) {
 	}
 }
 
+func TestMiddlewareDoesNotIssueCookieWhenCommitFailsDuringResponseStart(t *testing.T) {
+	cache := &failingCache{setPanic: true}
+	middleware := newMiddlewareForTest(t, cache)
+	context, _ := newSessionTestContext(t, "")
+
+	task := middleware.InvokeAsync(context, func(ctx abshttp.IHttpContext) threading.Task {
+		ctx.Session().Get().SetString("name", "value")
+		ctx.Response().StartAsync(nil).Wait()
+		return threading.CompletedTask()
+	})
+	waitTask(t, task)
+
+	if values := context.Response().Headers().Values(header.SetCookie); len(values) != 0 {
+		t.Fatalf("commit failure issued an unpersisted session cookie: %v", values)
+	}
+}
+
 func TestMiddlewareFinishWithoutHandlerStartRestoresFeatureAndRevokesCookie(t *testing.T) {
-	cache := caching.NewMemoryCache(16)
+	cache := core.New[*caching.MemoryCache](16)
 	middleware := newMiddlewareForTest(t, cache)
 	context, _ := newSessionTestContext(t, "")
 	establish := core.New[*establisher](context, testSessionKey(t), middleware._options)
@@ -443,7 +516,7 @@ func TestMiddlewareRequiresAbsoluteSessionFactory(t *testing.T) {
 
 func TestMiddlewareConstructorsAndCookieHelperValidation(t *testing.T) {
 	assertPanics(t, func() { (&middleware{}).Ctor_(nil, nil) })
-	factory := core.New[*sessionFactory](caching.NewMemoryCache(1))
+	factory := core.New[*sessionFactory](core.New[*caching.MemoryCache](1))
 	value := &middleware{}
 	value.Ctor__(&recordingLogger{}, factory, nil)
 	if value._options.IdleTimeout().Get() <= 0 {
@@ -526,6 +599,20 @@ func responseCookieValue(t *testing.T, context abshttp.IHttpContext, name string
 		key, val, ok := strings.Cut(strings.TrimSpace(pair), "=")
 		if ok && key == name {
 			return val
+		}
+	}
+	t.Fatalf("response has no %s cookie: %v", name, values)
+	return ""
+}
+
+func responseCookieHeader(t *testing.T, context abshttp.IHttpContext, name string) string {
+	t.Helper()
+	values := context.Response().Headers().Values(header.SetCookie)
+	for _, value := range values {
+		pair, _, _ := strings.Cut(value, ";")
+		key, _, ok := strings.Cut(strings.TrimSpace(pair), "=")
+		if ok && key == name {
+			return value
 		}
 	}
 	t.Fatalf("response has no %s cookie: %v", name, values)

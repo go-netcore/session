@@ -22,7 +22,7 @@ func newBenchmarkSession(cache caching.ICache, key string) *defaultSession {
 }
 
 func BenchmarkSessionFactoryCreate(b *testing.B) {
-	cache := caching.NewMemoryCache(1024)
+	cache := core.New[*caching.MemoryCache](1024)
 	factory := core.New[*sessionFactory](cache)
 	establish := func() bool { return true }
 	b.ReportAllocs()
@@ -36,7 +36,7 @@ func BenchmarkSessionFactoryCreate(b *testing.B) {
 }
 
 func BenchmarkSessionSetGet(b *testing.B) {
-	cache := caching.NewMemoryCache(1024)
+	cache := core.New[*caching.MemoryCache](1024)
 	value := newBenchmarkSession(cache, "benchmark-key")
 	if !value.IsAvailable() {
 		b.Fatal("benchmark session is not available")
@@ -53,7 +53,7 @@ func BenchmarkSessionSetGet(b *testing.B) {
 }
 
 func BenchmarkSessionCommitNow(b *testing.B) {
-	cache := caching.NewMemoryCache(1024)
+	cache := core.New[*caching.MemoryCache](1024)
 	value := newBenchmarkSession(cache, "benchmark-key")
 	if !value.IsAvailable() {
 		b.Fatal("benchmark session is not available")

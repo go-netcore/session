@@ -14,7 +14,7 @@ import (
 func ExampleAddSession() {
 	services := core.New[*ginject.ServiceCollection]()
 	ginject.AddSingletonByFactory[caching.ICache](func(core.IServiceProvider) caching.ICache {
-		return caching.NewMemoryCache(10_000)
+		return core.New[*caching.MemoryCache](10_000)
 	}, services)
 
 	AddSession(func(options *Options) {

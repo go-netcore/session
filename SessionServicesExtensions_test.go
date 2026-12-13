@@ -21,7 +21,7 @@ func TestAddSessionValidatesArguments(t *testing.T) {
 func TestAddSessionRegistersFactoryAndOptions(t *testing.T) {
 	services := core.New[*ginject.ServiceCollection]()
 	ginject.AddSingletonByFactory[caching.ICache](func(core.IServiceProvider) caching.ICache {
-		return caching.NewMemoryCache(16)
+		return core.New[*caching.MemoryCache](16)
 	}, services)
 	AddSession(func(options *Options) {
 		options.Cookies().Get().Name().Set("configured-session")
