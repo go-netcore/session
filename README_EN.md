@@ -20,10 +20,10 @@ The session factory and middleware are internal implementations. `AddSession` do
 ## Requirements
 
 - Go 1.21 or later.
-- `github.com/go-netcore/abs v1.0.8` or a compatible version.
+- `github.com/go-netcore/abs v1.0.9` or a compatible version.
 - `github.com/go-netcore/core v1.0.8` or a compatible version.
 - `github.com/go-netcore/ginject v1.0.8` or a compatible version.
-- `github.com/go-netcore/http v1.0.6` or a compatible version.
+- `github.com/go-netcore/http v1.0.7` or a compatible version.
 - `github.com/go-netcore/logging v1.0.6` or a compatible version.
 - `github.com/go-netcore/options v1.0.9` or a compatible version.
 - The dependency injection container must provide a `caching.ICache` implementation.

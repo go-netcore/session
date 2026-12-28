@@ -1,11 +1,11 @@
-github.com/go-netcore/abs v1.0.8 h1:ix3FCNgg8sHtFCqnbMSfsddYgCkBamrsrUbSQjB9mNQ=
-github.com/go-netcore/abs v1.0.8/go.mod h1:m763aXArZx1DI/6FWhZwN83EOpfCQwzUV3UoUdqwLLg=
+github.com/go-netcore/abs v1.0.9 h1:xPZWAxAZKFGZ60VZhyXtugy6sVQBEyYRM4ust5qh6Sc=
+github.com/go-netcore/abs v1.0.9/go.mod h1:m763aXArZx1DI/6FWhZwN83EOpfCQwzUV3UoUdqwLLg=
 github.com/go-netcore/core v1.0.8 h1:vqt98jsubDFfR98Ow9vKyqPwqBX+FvYYOjlopx3Ud/s=
 github.com/go-netcore/core v1.0.8/go.mod h1:3Eb7PeSKTPJ3LRe/Zt//QQ6cVlZ8qqj+xfc6SadppdE=
 github.com/go-netcore/ginject v1.0.8 h1:9h5FvGbrruaJxtF/8BqKwU7bkFKwtmaz5+tpq9nHw1Y=
 github.com/go-netcore/ginject v1.0.8/go.mod h1:LmamDrLQ69YFIzHfj22VAsLUrJok8+ay3g6wWejTK2g=
-github.com/go-netcore/http v1.0.6 h1:1oD7oMVUOLCsgjzNWCt6hMhYdpn7+e6KltbCjXbVJxQ=
-github.com/go-netcore/http v1.0.6/go.mod h1:sFC1hq6sDwwaxNnGuE5i9mCfhUXXqEzN3yM9ycZ8gwY=
+github.com/go-netcore/http v1.0.7 h1:gnsEpIecwtnIVw9rvQbFmisZjkypOe/afCIErFu4wec=
+github.com/go-netcore/http v1.0.7/go.mod h1:N9tFr2HSdy93Pn/EHlQ7+Ra7yN77PNK4X7vVkn55hEU=
 github.com/go-netcore/logging v1.0.6 h1:9aSXM14vYBAhRRfIbw9DjVHYsBA2cW6MkkPQIs+qTzI=
 github.com/go-netcore/logging v1.0.6/go.mod h1:c//L02s8yYP0NuDcD0q3lnsCo3K4ykTvxN8QYgpkvxY=
 github.com/go-netcore/options v1.0.9 h1:X9XMQ0fWNZrgYOU++dUMXf6Vt5AT0j8/BpzSmgjNFLQ=
